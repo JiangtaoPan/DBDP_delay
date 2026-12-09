@@ -126,8 +126,7 @@ def compute_stage_loss(stage, X, all_w):
             if stage < J:
                 max_idx_next_stage = N - (stage + 1) * K - 1
                 if n <= max_idx_next_stage:
-                    inputs_delay = tf.concat([x, t_val + (stage + 1) * tau * I], axis=1)
-                    delay_term = models[stage + 1](inputs_delay)
+                    delay_term = models[stage + 1](inputs)
                 else:
                     delay_term = tf.exp(-r * (T - t_val - (stage + 1) * tau * I)) * sin_sum
 
@@ -178,10 +177,8 @@ def train_stage(stage, X, all_w):
         grads = [tf.clip_by_value(grad, -1, 1) for grad in grads]
         optimizer.apply_gradients(zip(grads, models[stage].trainable_variables))
 
-        #if iteration % 50 == 0:
-         #   print(f"  Stage {stage}, Iter {iteration}, Loss: {loss.numpy():.6f}, LR: {optimizer.learning_rate.numpy():.6f}")
 
-
+#################################################################################################
 # 参数训练过程
 start_time = time.time()
 

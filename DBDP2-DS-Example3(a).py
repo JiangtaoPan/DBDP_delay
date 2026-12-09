@@ -5,6 +5,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import math
 import time
+import statistics
 from tensorflow.keras.layers import Layer, Dense
 
 # 设置随机种子以确保可重复性, 在计算估计量的均值，标准差时注释掉
@@ -42,7 +43,7 @@ class PINNFeedForward(tf.keras.Model):
 optimizer = tf.keras.optimizers.Adam(learning_rate=0.0005)
 
 # 定义PIDE的参数
-r = 0.05; theta = 0.7; T = 1; N = 100; h = T/N; d = 5; tau=0.5  # 注：这里tau改成了0.3以产生J=3层，方便测试非整数逻辑
+r = 0.05; theta = 0.7; T = 1; N = 100; h = T/N; d = 100; tau=0.5  # 注：这里tau改成了0.3以产生J=3层，方便测试非整数逻辑
 
 # ========== 关键改动：自动计算阶段数和每层步数 ==========
 K = int(tau / h)  # 每个延迟窗口包含的时间步数 (如果是非整数 T/tau，K 依然是整数步)
@@ -120,17 +121,14 @@ def train_step_general(stage, n, X, X_next, w, t_val):
                 delay_term = tf.reshape(models[stage + 1][n](X), [P, 1])
             else:
                 # 超出下一阶段网络范围，由 phi 给出
-                delay_term = math.exp(r * T) * tf.exp(r * (T_const - (T_const - t_val - (stage + 1) * tau * I))) * sum_sin / d
+                delay_term =  tf.exp(r * (T_const - (T_const - t_val - (stage + 1) * tau * I))) * sum_sin / d
 
             f = (-r * y
                  + (2 * I + tf.cos(delay_term)) /
                    (2 * I + tf.cos(tf.exp(r * (T_const - (T_const - t_val - (stage + 1) * tau * I))) * sum_sin / d)) - I
-                 #+ (2 * I + tf.sin(SZ)) / (2 * I + tf.sin(tf.exp(r * (T_const - (T_const - t_val))) * sum_cos/d )) - I
                  + 0.5 * theta ** 2 * math.exp(-r * tau) * delay_term)
         else:  # 最深层 stage == J-1，延迟项完全由 phi 给出
             delay_phi = tf.exp(r * (T_const - (T_const - t_val - (stage + 1) * tau * I))) * sum_sin / d
-            #f = (-r * y + (2 * I + tf.sin(SZ)) / (2 * I + tf.sin(tf.exp(r * (T_const - (T_const - t_val))) * sum_cos / d )) - I
-             #    + 0.5 * theta ** 2 * math.exp(-r * tau) * delay_phi)
             f = (-r * y + 0.5 * theta ** 2 * math.exp(-r * tau) * delay_phi)
         # =======================================
 
@@ -222,36 +220,6 @@ elapsed_time = end_time - start_time
 print(f"Training completed in {elapsed_time:.2f} seconds")
 
 #########################################################################################################
-#保存和加载已训练完成的神经网络模型
-model_dir = "saved_models_delay_50d_general"
-os.makedirs(model_dir, exist_ok=True)
-
-# 保存所有模型
-for j in range(J+1):
-    for i, model in enumerate(models[j]):
-        model_path = os.path.join(model_dir, f"model_J{j}_Y_{i}")
-        model.save(model_path)
-
-# 加载所有模型
-models = []
-for j in range(J):
-    stage_models = []
-    num_steps = N - j * K
-    for i in range(num_steps):
-        model_path = os.path.join(model_dir, f"model_J{j}_Y_{i}")
-        loaded_model = tf.keras.models.load_model(model_path)
-        stage_models.append(loaded_model)
-    models.append(stage_models)
-print("All models loaded successfully.")
-
-# 绘制损失曲线
-plt.figure(figsize=(10, 6))
-plt.plot(loss_history)
-plt.title('Training Loss')
-plt.xlabel('Epoch')
-plt.ylabel('Loss')
-plt.grid(False)
-plt.show()
 
 #######################################################################################################
 # 误差可视化,绘图
@@ -280,35 +248,12 @@ def simulate_Y(T=1, theta=1, N=30, d=10, num_simulations=1):
     return t, X_true, Y_pred, Y_true
 
 
-def simulate_u(T=1, n=0, a=0.6, b=1.4, Nx=40, d=1, num_simulations=1):
-    x = np.linspace(a, b, Nx+1)
-    u_exact = np.zeros(Nx+1)
-    u_pred = np.zeros(Nx+1)
-    partial_x_u_exact = np.zeros(Nx+1)
-    partial_x_u_pred = np.zeros(Nx+1)
-
-    for i in range(Nx+1):
-        u_exact[i] = math.exp(-r * (T - n * h)) * math.sin(x[i])
-        partial_x_u_exact[i] = math.exp(-r * (T - n * h)) * math.cos(x[i])
-        x_test = tf.constant(x[i].reshape(1, d), dtype=tf.float32)
-
-        with tf.GradientTape(persistent=True) as tape:
-            tape.watch(x_test)
-            u_pred_tf = models[0][n](x_test) # 取第一阶段的网络
-            u_pred[i] = u_pred_tf.numpy()
-            partial_x_u_pred[i] = tape.gradient(u_pred_tf, x_test).numpy()
-
-        del tape
-
-    return x, u_exact, u_pred, partial_x_u_exact, partial_x_u_pred
-
-
 # 绘图函数,Yt
 def plot_results_Yt(num_simulations=1):
     plt.figure(figsize=(12, 8))
 
     for i in range(num_simulations):
-        t, X_true, Y_pred, Y_true = simulate_Y(T=1, theta=0.7, N=100, d=5, num_simulations=1)
+        t, X_true, Y_pred, Y_true = simulate_Y(T=1, theta=0.7, N=100, d=100, num_simulations=1)
 
         if i == 0:
             plt.plot(t, Y_pred, 'r--', alpha=0.7, label='Predicted Y')
@@ -325,3 +270,9 @@ def plot_results_Yt(num_simulations=1):
 
 # 执行绘图
 plot_results_Yt(num_simulations=10)
+
+mean = statistics.mean(data)
+# 样本标准差（除以 n-1）
+std_sample = statistics.stdev(data)
+# 总体标准差（除以 n）
+std_pop = statistics.pstdev(data)
