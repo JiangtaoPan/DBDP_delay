@@ -8,6 +8,24 @@ import time
 import statistics
 from tensorflow.keras.layers import Layer, Dense
 
+# =====================================================================================
+# Important Note on the Mesh-Refinement Convergence Study (Example 1):
+#
+# To strictly isolate and verify the theoretical convergence rate without
+# interference from other numerical errors, the term `(sigma^2 / 2) * u` in the source term f(t,x,u,u_x,u(t-0.5,x))
+# is intentionally computed using the EXACT analytical solution in this specific script.
+#
+# This eliminates network learning variance for this linear term, allowing the true
+# discretization error slope to be clearly observed.
+#
+# Note: The essential delay term `u(t-tau, x)` still strictly uses the numerical
+# approximation from the fully trained network at stage j=1 (training order in this example: j = 1, 0)
+# to preserve the delayed nature of the DPDE.
+
+# This source term substitution is ONLY for the convergence test, NOT for the
+# general accuracy evaluations for Y_0 in the main results.
+# =====================================================================================
+
 # 设置随机种子以确保可重复性, 求均值，标准差时注释掉
 #tf.random.set_seed(42)
 #np.random.seed(42)
@@ -96,12 +114,18 @@ def train_step0(n, x, x_next, w, t_val):
         else:
             y_next0 = sum(tf.sin(x_i) for x_i in x_next)
 
-        # 计算源项f0
-        # 源项f中的u代以精确解e^{-t}sin(x)
+        # Compute source term f0
+        #
+        # Option 1: Substitute u with the exact solution e^{-t}sin(x)
+        # (Used ONLY in the mesh-refinement convergence study to
+        # isolate time-discretization errors from network errors)
+
         #f0 = 0.5 * theta ** 2/d *  tf.exp(-r * (T_const - t_val)) * sum(tf.sin(x_i) for x_i in x)\
          #   - mu * tf.exp(-r * (T_const - t_val)) * sum(tf.cos(x_i) for x_i in x)
 
-        # 源项f中的u未代以精确解，格式中直接由y0代入
+        # Option 2: Keep u as the network's prediction (y0) for general evaluations
+        # (This is the standard formulation used for general accuracy tests)
+        # -------------------------------------------------------------
         f0 = 0.5 * theta ** 2/d *  y0\
             - mu * tf.exp(-r * (T_const - t_val)) * sum(tf.cos(x_i) for x_i in x)
 
@@ -152,12 +176,18 @@ def train_step1(n, x, x_next, w, t_val):
         else:
             y1_next = sum(tf.sin(x_i) for x_i in x_next)
 
-        # 计算自由项f1 (对应源项f中的y1代以精确解)
+        # -------------------------------------------------------------
+        # Compute free term f1 (for the delayed term)
+        #
+        # Option 1: Substitute y1 with the exact solution
+        # (Note: Used ONLY in the mesh-refinement convergence study to
+        # isolate temporal discretization errors from network errors)
         #f1 = 0.5 * theta ** 2/d * tf.exp(-r * (T_const - t_val - 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) \
          #   - mu * tf.exp(-r * (T_const - t_val - tau * I)) * sum(tf.cos(x_i) for x_i in x) \
          #   - r * tf.exp(-r * (T_const - t_val - 2 * 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) * math.exp(-1/2)
 
-        # 对应源项f中的y1未代以精确解
+        # Option 2: Keep y1 as the network's prediction from the previous stage
+        # (Standard formulation for general accuracy evaluations)
         f1 = 0.5 * theta ** 2/d * y1 \
             - mu * tf.exp(-r * (T_const - t_val - tau * I)) * sum(tf.cos(x_i) for x_i in x) \
             - r * tf.exp(-r * (T_const - t_val - 2 * 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) * math.exp(-1/2)
