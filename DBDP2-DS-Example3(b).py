@@ -98,6 +98,8 @@ def train_step_general(stage, n, X, X_next, w, t_val):
         exact_delay_val = tf.exp(r * (T - (T - t_delay))) \
                            * tf.reduce_sum(tf.sin(X) * tf.cos(tf.roll(X, shift=-1, axis=1)), axis=1, keepdims=True) / d
 
+        exact_grad_sum_now = get_exact_grad_sum(X, t_val + stage * tau * I)
+
         if stage < J:
 
             max_idx_next_stage = N - (stage + 1) * K - 1
@@ -107,24 +109,18 @@ def train_step_general(stage, n, X, X_next, w, t_val):
                 # 由 phi 给出
                 delay_term = exact_delay_val
 
-            exact_grad_sum_now = get_exact_grad_sum(X, t_val)
-
             # 按照新的 PDE 公式构建 f
             term1 = -r * y
 
             term2 = tf.sin(delay_term) * tf.cos(theta * S_Grad) # 施加f 对 z,v的非线性依赖
             term3 = -tf.sin(exact_delay_val) * tf.cos(theta * exact_grad_sum_now)
-
             term4 = theta ** 2 * math.exp(-r * tau) * delay_term
 
             f = term1 + term2 + term3 + term4
         else:
-            exact_grad_sum_now = get_exact_grad_sum(X, t_val)
 
             term1 = -r * y
-
             term3 = tf.sin(exact_delay_val) * (tf.cos(theta * S_Grad) - tf.cos(theta * exact_grad_sum_now)) # 施加f 对 z,v的非线性依赖
-
             term4 = theta ** 2 * math.exp(-r * tau) * exact_delay_val
 
             f = term1 + term3 + term4
