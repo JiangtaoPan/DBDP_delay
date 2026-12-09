@@ -5,9 +5,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 import math
 import time
+import statistics
 from tensorflow.keras.layers import Layer, Dense
 
-# 设置随机种子以确保可重复性
+# 设置随机种子以确保可重复性, 求均值，标准差时注释掉
 #tf.random.set_seed(42)
 #np.random.seed(42)
 
@@ -42,7 +43,8 @@ class PINNFeedForward(tf.keras.Model):
 optimizer = tf.keras.optimizers.Adam(learning_rate=0.0005)
 
 # 定义PIDE的参数
-r = 1; mu = 0.5; theta = 1; T = 1; N = 80; h = T/N; d = 1; tau = 1/2
+r = 1; mu = 0.5; theta = 1; T = 1; d = 1; tau = 1/2
+N = 80; h = T/N
 
 # 预分配内存和预计算常量
 num_points = 1000
@@ -94,8 +96,13 @@ def train_step0(n, x, x_next, w, t_val):
         else:
             y_next0 = sum(tf.sin(x_i) for x_i in x_next)
 
-        # 计算自由项f0
-        f0 = 0.5 * theta ** 2/d * tf.exp(-r * (T_const - t_val)) * sum(tf.sin(x_i) for x_i in x)\
+        # 计算源项f0
+        # 源项f中的u代以精确解e^{-t}sin(x)
+        #f0 = 0.5 * theta ** 2/d *  tf.exp(-r * (T_const - t_val)) * sum(tf.sin(x_i) for x_i in x)\
+         #   - mu * tf.exp(-r * (T_const - t_val)) * sum(tf.cos(x_i) for x_i in x)
+
+        # 源项f中的u未代以精确解，格式中直接由y0代入
+        f0 = 0.5 * theta ** 2/d *  y0\
             - mu * tf.exp(-r * (T_const - t_val)) * sum(tf.cos(x_i) for x_i in x)
 
         if n < N/2:
@@ -145,8 +152,13 @@ def train_step1(n, x, x_next, w, t_val):
         else:
             y1_next = sum(tf.sin(x_i) for x_i in x_next)
 
-        # 计算自由项f1
-        f1 = 0.5 * theta ** 2/d * tf.exp(-r * (T_const - t_val - 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) \
+        # 计算自由项f1 (对应源项f中的y1代以精确解)
+        #f1 = 0.5 * theta ** 2/d * tf.exp(-r * (T_const - t_val - 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) \
+         #   - mu * tf.exp(-r * (T_const - t_val - tau * I)) * sum(tf.cos(x_i) for x_i in x) \
+         #   - r * tf.exp(-r * (T_const - t_val - 2 * 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) * math.exp(-1/2)
+
+        # 对应源项f中的y1未代以精确解
+        f1 = 0.5 * theta ** 2/d * y1 \
             - mu * tf.exp(-r * (T_const - t_val - tau * I)) * sum(tf.cos(x_i) for x_i in x) \
             - r * tf.exp(-r * (T_const - t_val - 2 * 1/2 * I)) * sum(tf.sin(x_i) for x_i in x) * math.exp(-1/2)
 
@@ -281,7 +293,7 @@ print(f"Training completed in {elapsed_time:.2f} seconds")
 
 #######################################################################################################
 # ========== 严格按照正向 SDE 采样生成测试集 ==========
-def generate_test_paths(T=1, N=80, d=1, num_test_paths=2500):
+def generate_test_paths(T=1, N=80, d=1, num_test_paths=10000):
     """
     根据正向 SDE: X_{s_{i+1}} = X_{s_i} + mu*h + theta*sqrt(h)/sqrt(d)*W 生成轨迹
     注意：这里的 time 是正向时间。
@@ -377,7 +389,7 @@ def calculate_Z_error(X_paths, T=1, N=80):
 
 # ========== 主程序调用 ==========
 # 1. 生成正向 SDE 测试轨迹
-X_test_paths = generate_test_paths(T=1, N=N, d=d, num_test_paths=2500)
+X_test_paths = generate_test_paths(T=1, N=N, d=d, num_test_paths=10000)
 
 # 2. 计算误差
 max_mse_Y = calculate_max_MSE_Y(X_test_paths, T=1, N=N)
@@ -438,7 +450,7 @@ def plot_results_Yt(num_simulations=1):
     plt.figure(figsize=(12, 8))
 
     for i in range(num_simulations):
-        t, X_true, Y_pred, Y_true = simulate_Y(T=1, theta=1, N=80, d=1, num_simulations=1)
+        t, X_true, Y_pred, Y_true = simulate_Y(T=1, theta=1, N=N, d=1, num_simulations=1)
 
         if i == 0:
             plt.plot(t, Y_pred, 'r--', alpha=0.7, label='Predicted Y')
@@ -524,3 +536,9 @@ def plot_results_u(num_simulations=1):
 
 # 执行绘图
 plot_results_u(num_simulations=1)
+
+mean = statistics.mean(data)
+# 样本标准差（除以 n-1）
+std_sample = statistics.stdev(data)
+# 总体标准差（除以 n）
+std_pop = statistics.pstdev(data)
