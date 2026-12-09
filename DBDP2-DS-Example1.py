@@ -161,7 +161,7 @@ def train_step1(n, x, x_next, w, t_val):
         loss_value1 = tf.reduce_mean(tf.square(pde_loss1))
 
     # 应用随机梯度下降更新一次神经网络V的参数
-    grads1 = tape.gradient(loss_value0, models_Y1[n].trainable_variables)
+    grads1 = tape.gradient(loss_value1, models_Y1[n].trainable_variables)
     grads1 = [tf.clip_by_value(grad, -1, 1) for grad in grads1]
     optimizer.apply_gradients(zip(grads1, models_Y1[n].trainable_variables))
 
