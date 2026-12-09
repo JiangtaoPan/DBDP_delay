@@ -158,7 +158,7 @@ def train_step1(n, x, x_next, w, t_val):
         pde_loss1 = y1 - h * f1 + grad_w_sum1 - y1_next
 
         #将损失函数定义为残差平方的期望
-        loss_value0 = tf.reduce_mean(tf.square(pde_loss1))
+        loss_value1 = tf.reduce_mean(tf.square(pde_loss1))
 
     # 应用随机梯度下降更新一次神经网络V的参数
     grads1 = tape.gradient(loss_value0, models_Y1[n].trainable_variables)
